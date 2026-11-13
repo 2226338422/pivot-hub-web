@@ -4,7 +4,8 @@ export const menuRoutes = [
   { path: 'map/typhoon', name: 'MapTyphoon', component: () => import('@/views/Map/typhoon/MapTyphoonView.vue'), meta: { title: '台风预测' } },
   { path: 'community/developer', name: 'DeveloperCommunity', component: () => import('@/views/Community/DeveloperCommunityView.vue'), meta: { title: '开发者社区' } },
   { path: 'community/public', name: 'PublicCommunity', component: () => import('@/views/Community/PublicCommunityView.vue'), meta: { title: '公共社区' } },
-  { path: 'system/roles', name: 'SystemRoleManagement', component: () => import('@/views/System/Role/RoleManagementView.vue'), meta: { title: '角色管理' } }
+  { path: 'system/roles', name: 'SystemRoleManagement', component: () => import('@/views/System/Role/RoleManagementView.vue'), meta: { title: '角色管理' } },
+  { path: 'notify/settings', name: 'NotifySettings', component: () => import('@/views/Notify/NotifySettingsView.vue'), meta: { title: '通知设置' } }
 ]
 
 export const registeredMenuPaths = new Set(menuRoutes.map(route => `/${route.path}`))
