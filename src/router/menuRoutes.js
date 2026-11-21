@@ -7,7 +7,9 @@ export const menuRoutes = [
   { path: 'system/roles', name: 'SystemRoleManagement', component: () => import('@/views/System/Role/RoleManagementView.vue'), meta: { title: '角色管理' } },
   { path: 'notice/list', name: 'AnnouncementList', component: () => import('@/views/Announcement/AnnouncementListView.vue'), meta: { title: '公告列表' } },
   { path: 'notice/manage', name: 'AnnouncementManage', component: () => import('@/views/Announcement/AnnouncementManageView.vue'), meta: { title: '公告管理' } },
-  { path: 'notify/settings', name: 'NotifySettings', component: () => import('@/views/Notify/NotifySettingsView.vue'), meta: { title: '通知设置' } }
+  { path: 'notify/settings', name: 'NotifySettings', component: () => import('@/views/Notify/NotifySettingsView.vue'), meta: { title: '通知设置' } },
+  { path: 'notify/subscriptions', name: 'MessageSubscriptionManage', component: () => import('@/views/Notify/MessageSubscriptionManageView.vue'), meta: { title: '消息订阅管理' } },
+  { path: 'notify/templates', name: 'MessageTemplateManage', component: () => import('@/views/Notify/MessageTemplateManageView.vue'), meta: { title: '消息模板管理' } }
 ]
 
 export const registeredMenuPaths = new Set(menuRoutes.map(route => `/${route.path}`))
