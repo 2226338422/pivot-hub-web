@@ -83,7 +83,9 @@
             :readonly="readOnly"
             :show-word-limit="!readOnly"
           />
-          <p v-if="!readOnly" class="field-tip">占位符用 {变量名} 表示，请使用业务模块提供的变量名。</p>
+          <p v-if="!readOnly" class="field-tip">
+            占位符使用 {arg_1}、{arg_2} 等，正文模板和明细模板分别从 {arg_1} 开始编号。
+          </p>
         </el-form-item>
         <el-form-item label="单条明细模板">
           <el-input
