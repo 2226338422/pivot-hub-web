@@ -9,7 +9,8 @@ export const menuRoutes = [
   { path: 'notice/manage', name: 'AnnouncementManage', component: () => import('@/views/Announcement/AnnouncementManageView.vue'), meta: { title: '公告管理' } },
   { path: 'notify/settings', name: 'NotifySettings', component: () => import('@/views/Notify/NotifySettingsView.vue'), meta: { title: '通知设置' } },
   { path: 'notify/subscriptions', name: 'MessageSubscriptionManage', component: () => import('@/views/Notify/MessageSubscriptionManageView.vue'), meta: { title: '消息订阅管理' } },
-  { path: 'notify/templates', name: 'MessageTemplateManage', component: () => import('@/views/Notify/MessageTemplateManageView.vue'), meta: { title: '消息模板管理' } }
+  { path: 'notify/templates', name: 'MessageTemplateManage', component: () => import('@/views/Notify/MessageTemplateManageView.vue'), meta: { title: '消息模板管理' } },
+  { path: 'notify/inbox', name: 'InboxMessages', component: () => import('@/views/Notify/InboxMessageView.vue'), meta: { title: '站内信' } }
 ]
 
 export const registeredMenuPaths = new Set(menuRoutes.map(route => `/${route.path}`))
