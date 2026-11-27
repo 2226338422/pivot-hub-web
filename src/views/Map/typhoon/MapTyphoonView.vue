@@ -4,12 +4,22 @@
     <header class="page-heading">
       <div>
         <h2>台风预测</h2>
-        <p>关注活跃台风，查看实况路径与最新预报</p>
+        <p>{{ replayAt ? '查看回放时刻的台风实况与预报' : '关注活跃台风，查看实况路径与最新预报' }}</p>
       </div>
-      <span class="live-badge">
-        <i />
-        实况与预报
-      </span>
+      <div class="replay-controls">
+        <label for="typhoon-replay-time">回放时间（北京时间）</label>
+        <el-date-picker
+          id="typhoon-replay-time"
+          v-model="replayTime"
+          type="datetime"
+          size="small"
+          format="yyyy-MM-dd HH:mm"
+          value-format="yyyy-MM-dd HH:mm:ss"
+          placeholder="选择时间，清空回到实时"
+          :disabled="!loggedIn"
+          clearable
+        />
+      </div>
     </header>
     <div v-if="listData && listData.stale" class="stale-banner">
       上游数据暂未更新，正在展示最近一次获取的真实台风数据。
@@ -20,6 +30,7 @@
         :selected-id="selectedId"
         :loading="listLoading"
         :error="listError"
+        :replaying="!!replayAt"
         @refresh="refresh(false)"
         @select="select"
       />
@@ -55,6 +66,7 @@ export default {
     return {
       items: [],
       listData: null,
+      replayTime: null,
       selectedId: null,
       detail: null,
       selectedTime: null,
@@ -71,6 +83,11 @@ export default {
     authVersion() {
       return this.$store.state.common.authVersion
     },
+    replayAt() {
+      return this.replayTime
+        ? new Date(`${this.replayTime.replace(' ', 'T')}+08:00`).toISOString()
+        : null
+    },
     selectedPoint() {
       const points = (this.detail && this.detail.observations) || []
       return (
@@ -81,6 +98,10 @@ export default {
     }
   },
   watch: {
+    replayTime() {
+      this.reset()
+      this.refresh(false)
+    },
     authVersion() {
       this.reset()
       this.refresh(false)
@@ -125,7 +146,7 @@ export default {
         : fallback
     },
     async refresh(background) {
-      if (!this.loggedIn || (background && this.listLoading)) return
+      if (!this.loggedIn || (background && (this.replayAt || this.listLoading))) return
       if (this._listAbort) this._listAbort.abort()
       this._listAbort = new AbortController()
       const sequence = (this._listSequence = (this._listSequence || 0) + 1)
@@ -134,7 +155,10 @@ export default {
       this.listLoading = true
       this.listError = null
       try {
-        const data = await listTyphoons({ signal: this._listAbort.signal })
+        const data = await listTyphoons({
+          signal: this._listAbort.signal,
+          params: { replayAt: this.replayAt }
+        })
         if (!this.current(context, auth) || sequence !== this._listSequence) return
         if (!data || !Array.isArray(data.typhoons)) throw new Error('台风列表数据格式异常')
         this.listData = data
@@ -193,7 +217,10 @@ export default {
       const valid = () =>
         this.current(context, auth) && sequence === this._detailSequence && id === this.selectedId
       try {
-        const data = await getTyphoonDetail(id, { signal: this._detailAbort.signal })
+        const data = await getTyphoonDetail(id, {
+          signal: this._detailAbort.signal,
+          params: { replayAt: this.replayAt }
+        })
         if (!valid()) return
         if (!data || !data.typhoon || !Array.isArray(data.observations))
           throw new Error('台风详情数据格式异常')
@@ -237,8 +264,10 @@ export default {
 }
 .page-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   flex-shrink: 0;
 }
 .page-heading h2 {
@@ -251,21 +280,12 @@ export default {
   color: #8b98a8;
   margin: 9px 0 0;
 }
-.live-badge {
-  font-size: 12px;
-  color: #4e779b;
-  border: 1px solid #d9e6f1;
-  background: #f4f9ff;
-  border-radius: 18px;
-  padding: 8px 13px;
-}
-.live-badge i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: #409eff;
-  border-radius: 50%;
-  margin-right: 6px;
+.replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
 }
 .typhoon-layout {
   display: grid;
@@ -306,9 +326,6 @@ export default {
   }
   .typhoon-layout > :first-child {
     max-height: 300px;
-  }
-  .live-badge {
-    display: none;
   }
   .typhoon-layout > :nth-child(2) {
     min-height: 480px;

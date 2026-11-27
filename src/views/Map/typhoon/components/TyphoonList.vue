@@ -17,7 +17,11 @@
     </div>
     <MapFeedback :error="error" retry :busy="loading" @retry="$emit('refresh')" />
     <div v-if="loading && !items.length" class="empty">正在获取活跃台风…</div>
-    <el-empty v-else-if="!items.length && !error" description="当前暂无活跃台风" :image-size="75" />
+    <el-empty
+      v-else-if="!items.length && !error"
+      :description="replaying ? '所选时刻无活跃台风' : '当前暂无活跃台风'"
+      :image-size="75"
+    />
     <div class="list-scroll">
       <button
         v-for="item in items"
@@ -39,8 +43,10 @@
       </button>
     </div>
     <div class="list-note">
-      每分钟更新本地服务数据
-      <br />
+      <template v-if="!replaying">
+        每分钟更新本地服务数据
+        <br />
+      </template>
       点击地图实况点查看当时详情
     </div>
   </aside>
@@ -55,6 +61,7 @@ export default {
     items: { type: Array, default: () => [] },
     selectedId: [String, Number],
     loading: Boolean,
+    replaying: Boolean,
     error: [Object, String]
   },
   methods: { formatTime, levelColor }
