@@ -3,7 +3,7 @@ import { getResultData } from '@/utils/result'
 
 export const getCurrentUser = () => request.get('/system/user/getUserInfo')
 
-/** 更新个人资料（昵称、头像文件uuid、备注） */
+/** 更新个人资料（昵称、头像文件uuid、所在省份、备注） */
 export const updateProfile = (data) =>
   request.put('/system/user/updateUserInfo', data).then(getResultData)
 

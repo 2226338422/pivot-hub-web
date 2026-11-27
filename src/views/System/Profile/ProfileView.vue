@@ -47,6 +47,19 @@
         <el-form-item label="用户编码">
           <el-input :value="userInfo.code" disabled></el-input>
         </el-form-item>
+        <el-form-item label="所在省份">
+          <MultiSelect
+            v-model="form.provinceCodes"
+            class="province-select"
+            :options="provinceOptions"
+            :loading="loadingProvinceOptions"
+            :no-data-text="provinceOptionsError ? '加载失败，重新打开下拉框可重试' : '暂无省份选项'"
+            filterable
+            clearable
+            placeholder="请选择所在省份（可多选）"
+            @visible-change="$event && loadProvinceOptions()"
+          />
+        </el-form-item>
         <el-form-item label="备注">
           <el-input
             v-model="form.remark"
@@ -111,20 +124,26 @@
 
 <script>
 import FileUpload from '@/components/FileUpload'
+import MultiSelect from '@/components/MultiSelect.vue'
 import { fileUrl } from '@/utils/fileUrl'
 import { getCurrentUser, updateProfile, rebindEmail, sendRebindCode } from '@/api/system/user'
+import { getProvinceOptions } from '@/api/business/map/amap'
 import { getResultData } from '@/utils/result'
 
 export default {
   name: 'ProfileView',
-  components: { FileUpload },
+  components: { FileUpload, MultiSelect },
   data() {
     return {
       avatarUrl: '',
       form: {
         nickname: '',
+        provinceCodes: [],
         remark: ''
       },
+      provinceOptions: [],
+      loadingProvinceOptions: false,
+      provinceOptionsError: false,
       saving: false,
       rebindVisible: false,
       rebindForm: {
@@ -159,8 +178,7 @@ export default {
         }
       }
     },
-    // 监听昵称/备注，刷新后 userInfo 异步加载完成时初始化表单
-    'userInfo.nickname': {
+    userInfo: {
       immediate: true,
       handler() {
         this.initForm()
@@ -168,11 +186,24 @@ export default {
     }
   },
   created() {
-    this.initForm()
+    this.loadProvinceOptions()
   },
   methods: {
+    async loadProvinceOptions() {
+      if (this.provinceOptions.length || this.loadingProvinceOptions) return
+      this.loadingProvinceOptions = true
+      this.provinceOptionsError = false
+      try {
+        this.provinceOptions = await getProvinceOptions()
+      } catch (error) {
+        this.provinceOptionsError = true
+      } finally {
+        this.loadingProvinceOptions = false
+      }
+    },
     initForm() {
       this.form.nickname = this.userInfo.nickname || ''
+      this.form.provinceCodes = (this.userInfo.provinceCodes || []).slice()
       this.form.remark = this.userInfo.remark || ''
     },
     resetForm() {
@@ -197,11 +228,15 @@ export default {
     async saveProfile() {
       this.saving = true
       try {
-        const info = await updateProfile({
+        const request = {
           nickname: this.form.nickname,
           avatarFileId: this.userInfo.avatarFileId,
           remark: this.form.remark
-        })
+        }
+        if (this.form.provinceCodes.join(',') !== (this.userInfo.provinceCodes || []).join(',')) {
+          request.provinceCodes = this.form.provinceCodes
+        }
+        const info = await updateProfile(request)
         this.$store.commit('system/SET_USER_INFO', info)
         this.initForm()
         this.$message.success('保存成功')
@@ -272,6 +307,10 @@ export default {
 
 .profile-card {
   margin-bottom: 16px;
+}
+
+.province-select {
+  width: 100%;
 }
 
 .profile-header {

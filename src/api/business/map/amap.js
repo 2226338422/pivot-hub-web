@@ -13,6 +13,8 @@ export const getRuntimeMapConfig = () =>
   })
 export const getMapCity = () => get('/amap/city', undefined, { timeout: 8000 })
 export const listMapCities = () => get('/amap/cities')
+/** 查询个人中心的省级行政区选项。 */
+export const getProvinceOptions = () => get('/amap/province-options')
 export const searchTips = (params) => get('/amap/searchTips', params)
 export const searchPois = (params) => get('/amap/searchPois', params)
 export const poiDetail = (poiId) => get('/amap/poiDetail', { poiId })
