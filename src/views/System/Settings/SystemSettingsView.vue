@@ -36,6 +36,18 @@
           />
           <span v-if="setting.configKey === typhoonIntervalKey" class="setting-unit">天</span>
         </template>
+        <el-date-picker
+          v-else-if="setting.configType === configTypes.DATETIME"
+          :id="'setting-' + setting.uuid"
+          v-model="setting.draft"
+          type="datetime"
+          format="yyyy-MM-dd HH:mm:ss"
+          value-format="yyyy-MM-dd HH:mm:ss"
+          placeholder="北京时间，留空使用任务实际执行时间"
+          size="small"
+          :disabled="saving"
+          clearable
+        />
         <template v-else-if="editable(setting)">
           <el-input
             :id="'setting-' + setting.uuid"
@@ -74,7 +86,8 @@ const CONFIG_TYPES = Object.freeze({
   INTEGER: 3,
   DECIMAL: 4,
   SINGLE_SELECT: 5,
-  MULTI_SELECT: 6
+  MULTI_SELECT: 6,
+  DATETIME: 7
 })
 
 export default {
@@ -110,7 +123,7 @@ export default {
     editable(setting) {
       return [
         CONFIG_TYPES.TEXT, CONFIG_TYPES.SWITCH,
-        CONFIG_TYPES.INTEGER, CONFIG_TYPES.DECIMAL
+        CONFIG_TYPES.INTEGER, CONFIG_TYPES.DECIMAL, CONFIG_TYPES.DATETIME
       ].includes(setting.configType)
     },
     integerMin(setting) {
@@ -125,6 +138,7 @@ export default {
           ? integer
           : undefined
       }
+      if (setting.configType === CONFIG_TYPES.DATETIME) return value.trim() || null
       return value
     },
     validationError(setting) {
@@ -139,6 +153,10 @@ export default {
       }
       if (setting.configType === CONFIG_TYPES.DECIMAL && !DECIMAL_PATTERN.test(setting.draft.trim())) {
         return '请输入有效的小数'
+      }
+      if (setting.configType === CONFIG_TYPES.DATETIME && setting.draft) {
+        const parsed = new Date(`${setting.draft.replace(' ', 'T')}+08:00`)
+        if (Number.isNaN(parsed.getTime())) return '请输入有效的日期时间'
       }
       return ''
     },
@@ -170,7 +188,10 @@ export default {
       this.saving = true
       try {
         const changes = this.changedSettings
-        await saveSystemSettings(changes.map(setting => ({ key: setting.configKey, value: String(setting.draft) })))
+        await saveSystemSettings(changes.map(setting => ({
+          key: setting.configKey,
+          value: setting.configType === CONFIG_TYPES.DATETIME ? (setting.draft || '') : String(setting.draft)
+        })))
         changes.forEach(setting => { setting.initialDraft = setting.draft })
         if (this.active) this.$message.success('系统设置已保存')
       } catch (error) {
