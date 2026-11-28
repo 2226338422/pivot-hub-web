@@ -34,7 +34,7 @@ const routes = [
 const router = new VueRouter({ mode: 'history', base: process.env.BASE_URL, routes })
 
 router.beforeEach(async (to, from, next) => {
-  document.title = `${to.meta.title || 'PivotHub'} - 管理系统`
+  document.title = to.meta.title ? `${to.meta.title} - 枢集` : '枢集'
   const auth = store.state.common
   const requiresAuth = to.matched.some(route => route.meta.requiresAuth)
   if (requiresAuth && !auth.token) return next({ path: '/login', query: { redirect: to.fullPath }, replace: true })
