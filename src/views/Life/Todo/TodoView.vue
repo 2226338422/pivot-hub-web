@@ -1,288 +1,240 @@
 <template>
-  <section class="todo-page">
-    <el-card shadow="never">
-      <div class="page-heading">
-        <div>
-          <h2>待办清单</h2>
-          <p>当前展示示例数据，可查看列表、日历和新增编辑表单。</p>
-        </div>
-        <el-button type="primary" icon="el-icon-plus" @click="openCreate()">新增待办</el-button>
-      </div>
-      <el-form :inline="true" :model="filters" class="search-form" @submit.native.prevent="search">
+  <el-card shadow="never">
+    <div class="heading">
+      <h2>待办清单</h2>
+      <el-button type="primary" icon="el-icon-plus" @click="open()">新增待办</el-button>
+    </div>
+    <el-radio-group v-model="view" size="small">
+      <el-radio-button label="list">列表</el-radio-button>
+      <el-radio-button label="calendar">日历</el-radio-button>
+    </el-radio-group>
+    <div v-if="view === 'list'">
+      <el-form inline @submit.native.prevent="search">
         <el-form-item label="标题">
-          <el-input v-model="filters.title" clearable placeholder="请输入待办标题" @keyup.enter.native="search" />
+          <el-input v-model.trim="title" clearable maxlength="100" placeholder="请输入待办标题" />
         </el-form-item>
-        <el-form-item label="范围">
-          <el-select v-model="filters.range">
-            <el-option label="全部" value="all" />
-            <el-option label="今天" value="today" />
-            <el-option label="近 7 天" value="week" />
-            <el-option label="已完成" value="done" />
+        <el-form-item label="状态">
+          <el-select v-model="statusIndex">
+            <el-option v-for="(item,index) in statuses" :key="item.label" :value="index" :label="item.label" />
           </el-select>
         </el-form-item>
+        <el-form-item label="截止时间">
+          <el-select v-model="period">
+            <el-option v-for="item in periods" :key="item.key" :value="item.key" :label="item.label" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="period === 'custom'">
+          <el-date-picker v-model="dates" type="daterange" value-format="yyyy-MM-dd"
+                          start-placeholder="开始日期" end-placeholder="结束日期" range-separator="至" />
+        </el-form-item>
         <el-form-item>
-          <el-button type="primary" icon="el-icon-search" @click="search">查询</el-button>
-          <el-button @click="resetQuery">重置</el-button>
+          <el-button native-type="submit" type="primary" icon="el-icon-search">查询</el-button>
+          <el-button @click="reset()">重置</el-button>
         </el-form-item>
       </el-form>
-      <div class="view-toolbar">
-        <el-radio-group v-model="view" size="small">
-          <el-radio-button label="list">列表</el-radio-button>
-          <el-radio-button label="calendar">日历</el-radio-button>
-        </el-radio-group>
-      </div>
-      <template v-if="view === 'list'">
-        <el-table :data="tableTodos" border row-key="uuid" empty-text="暂无待办">
-          <el-table-column label="完成" width="65" align="center">
-            <template slot-scope="scope">
-              <el-checkbox
-                :value="scope.row.status === 1"
-                :disabled="scope.row.status === 2"
-                :aria-label="'完成' + scope.row.title"
-                @change="changeStatus(scope.row, $event)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="content" label="备注" min-width="180" show-overflow-tooltip />
-          <el-table-column label="截止时间" width="165">
-            <template slot-scope="scope">{{ scope.row.dueTime.slice(0, 16) }}</template>
-          </el-table-column>
-          <el-table-column label="优先级" width="90">
-            <template slot-scope="scope">
-              <el-tag size="small" :type="priorityType(scope.row.priority)">{{ priorityLabel(scope.row.priority) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="提醒时间" width="165">
-            <template slot-scope="scope">{{ scope.row.remindAt ? scope.row.remindAt.slice(0, 16) : '未设置' }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="90">
-            <template slot-scope="scope">
-              <el-tag size="small" :type="statusType(scope.row.status)">{{ statusLabel(scope.row.status) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right">
-            <template slot-scope="scope">
-              <el-button type="text" @click="openEdit(scope.row)">编辑</el-button>
-              <el-button type="text" class="delete-button" @click="removeTodo(scope.row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          class="pagination"
-          background
-          :current-page="query.pageNum"
-          :page-size="query.pageSize"
-          :page-sizes="[10, 20, 50]"
-          :total="filteredTodos.length"
-          layout="total, sizes, prev, pager, next"
-          @current-change="changePage"
-          @size-change="changeSize"
-        />
-      </template>
-      <el-calendar v-else v-model="calendarDate" class="todo-calendar">
-        <template slot="dateCell" slot-scope="{ data }">
-          <div class="calendar-day-heading">
-            <span>{{ Number(data.day.slice(-2)) }}</span>
-            <el-button type="text" icon="el-icon-plus" :aria-label="data.day + '新增待办'" @click.stop="openCreate(data.day)" />
-          </div>
-          <button
-            v-for="todo in todosOnDate(data.day)"
-            :key="todo.uuid"
-            type="button"
-            class="calendar-todo"
-            :class="{ 'is-done': todo.status === 1 }"
-            :title="todo.title"
-            @click.stop="openEdit(todo)"
-          >
-            {{ todo.dueTime.slice(11, 16) }} {{ todo.title }}
-          </button>
-        </template>
-      </el-calendar>
-    </el-card>
-    <todo-form-dialog :visible.sync="formVisible" :todo="editingTodo" @saved="saveTodo" />
-  </section>
+      <el-table v-loading="loading" :data="list" border row-key="uuid" empty-text="暂无待办">
+        <el-table-column label="标题 / 备注" min-width="200">
+          <template slot-scope="{row}">
+            <strong :class="{done:row.status === 1}">{{ row.title }}</strong>
+            <div class="note">{{ row.remark }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="截止时间" width="165">
+          <template slot-scope="{row}">
+            {{ row.deadline.slice(0,16) }}
+            <div v-if="row.autoClose" class="note">到期自动截止</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="提醒时间" width="165">
+          <template slot-scope="{row}">
+            {{ row.remindEnabled ? row.remindTime.slice(0,16) : '未设置' }}
+            <div v-if="row.reminded" class="note">已触发</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template slot-scope="{row}">
+            <el-tag size="small" :type="['', 'success', 'warning', 'info'][row.status]">{{ stateName(row) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="240" fixed="right">
+          <template slot-scope="{row}">
+            <el-button v-if="row.status === 0" type="text" @click="edit(row)">编辑</el-button>
+            <el-button v-for="action in options(row)" :key="action.label" type="text" :disabled="busy"
+                       :class="{ danger: action.danger }" @click="runAction(row, action)">{{ action.label }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination background :current-page="pageNum" :page-size="pageSize" :page-sizes="[10,20,50]" :total="total"
+                     layout="total, sizes, prev, pager, next" @current-change="load" @size-change="resize" />
+    </div>
+    <todo-calendar v-else ref="calendar" @pick="reset" @add="open" />
+    <todo-form-dialog v-if="visible" :visible.sync="visible" :todo="editing" @saved="refresh" />
+  </el-card>
 </template>
 
 <script>
 import TodoFormDialog from './components/TodoFormDialog.vue'
-import { createDemoTodos, filterTodos, formatDate } from './todoRender'
+import TodoCalendar from './components/TodoCalendar.vue'
+import {
+  pageTodos, detail, completeTodo, undoCompleteTodo, cancelTodo, restoreTodo, deleteTodo
+} from '@/api/business/life/todo'
+
+const statuses = [
+  { label: '全部状态', params: {} },
+  { label: '待完成', params: { status: 0 } },
+  { label: '已完成', params: { status: 1 } },
+  { label: '已截止', params: { status: 2 } },
+  { label: '已取消', params: { status: 3 } }
+]
+
+const periods = [
+  { label: '全部时间', key: 'all' },
+  { label: '今天', key: 'today' },
+  { label: '明天', key: 'tomorrow' },
+  { label: '近7天', key: 'week' },
+  { label: '自定义', key: 'custom' }
+]
+
+const statusActions = {
+  0: [
+    { label: '完成', request: completeTodo },
+    { label: '取消待办', request: cancelTodo, confirm: true }
+  ],
+  1: [{ label: '撤销完成', request: undoCompleteTodo }],
+  3: [{ label: '恢复', request: restoreTodo }]
+}
+const deleteAction = { label: '删除', request: deleteTodo, confirm: true, danger: true }
+
+const pad = n => String(n).padStart(2, '0')
+const formatDate = d => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
+
+function deadlineParams(period, start, end) {
+  if (period === 'all') return {}
+  let last
+  if (period === 'custom') {
+    if (!start || !end || start > end) return null
+    const [year, month, day] = end.split('-').map(Number)
+    last = new Date(year, month - 1, day + 1)
+  } else {
+    const first = new Date()
+    if (period === 'tomorrow') first.setDate(first.getDate() + 1)
+    start = formatDate(first)
+    last = new Date(first)
+    last.setDate(last.getDate() + (period === 'week' ? 7 : 1))
+  }
+  return { deadlineStart: start + ' 00:00:00', deadlineEnd: formatDate(last) + ' 00:00:00' }
+}
 
 export default {
   name: 'TodoView',
-  components: { TodoFormDialog },
-  data() {
-    return {
-      todos: createDemoTodos(),
-      filters: { title: '', range: 'all' },
-      query: { title: '', range: 'all', pageNum: 1, pageSize: 10 },
-      view: 'list',
-      calendarDate: new Date(),
-      formVisible: false,
-      editingTodo: null
-    }
-  },
-  computed: {
-    filteredTodos() {
-      return filterTodos(this.todos, this.query.range).filter(todo => todo.title.includes(this.query.title))
-    },
-    tableTodos() {
-      const start = (this.query.pageNum - 1) * this.query.pageSize
-      return this.filteredTodos.slice(start, start + this.query.pageSize)
-    }
+  components: { TodoFormDialog, TodoCalendar },
+  data: () => ({
+    statuses, periods, view: 'list', visible: false, editing: {},
+    title: '', statusIndex: 0, period: 'all', dates: [], filters: {}, list: [], total: 0, pageNum: 1, pageSize: 10,
+    loading: false, busy: false, sequence: 0
+  }),
+  created() {
+    this.load()
   },
   methods: {
-    search() {
-      this.query.title = this.filters.title.trim()
-      this.query.range = this.filters.range
-      this.query.pageNum = 1
+    stateName(row) {
+      return ['待完成', '已完成', '已截止', '已取消'][row.status]
     },
-    resetQuery() {
-      this.filters = { title: '', range: 'all' }
+    options(row) {
+      const expired = row.autoClose && Date.parse(row.deadline.replace(' ', 'T')) <= Date.now()
+      if (expired) return [deleteAction]
+      return [...(statusActions[row.status] || []), deleteAction]
+    },
+    open(day) { this.editing = day ? { deadline: day + ' 20:00:00' } : {}; this.visible = true },
+    async edit(row) {
+      try { this.editing = await detail(row.uuid); this.visible = true }
+      catch (e) { this.$message.error(e.message) }
+    },
+    refresh() { if (this.$refs.calendar) this.$refs.calendar.load(); else this.load(this.pageNum) },
+    reset(day = '') {
+      this.view = 'list'
+      this.title = ''
+      this.statusIndex = 0
+      this.period = day ? 'custom' : 'all'
+      this.dates = day ? [day, day] : []
       this.search()
     },
-    changePage(page) {
-      this.query.pageNum = page
+    resize(size) { this.pageSize = size; this.load() },
+    search() {
+      const dates = deadlineParams(this.period, ...(this.dates || []))
+      if (!dates) return this.$message.warning('请选择有效的起止日期')
+      this.filters = { title: this.title, ...statuses[this.statusIndex].params, ...dates }
+      this.load()
     },
-    changeSize(size) {
-      this.query.pageSize = size
-      this.query.pageNum = 1
-    },
-    priorityLabel(value) {
-      return { 1: '低', 2: '中', 3: '高' }[value]
-    },
-    priorityType(value) {
-      return { 1: 'info', 2: 'warning', 3: 'danger' }[value]
-    },
-    statusLabel(value) {
-      return { 0: '待办', 1: '已完成', 2: '已取消' }[value]
-    },
-    statusType(value) {
-      return { 0: '', 1: 'success', 2: 'info' }[value]
-    },
-    todosOnDate(day) {
-      return this.filteredTodos.filter(todo => todo.dueTime.startsWith(day))
-    },
-    openCreate(day) {
-      this.editingTodo = { dueTime: `${day || formatDate(new Date())} 18:00:00` }
-      this.formVisible = true
-    },
-    openEdit(todo) {
-      this.editingTodo = { ...todo }
-      this.formVisible = true
-    },
-    saveTodo(todo) {
-      const index = this.todos.findIndex(item => item.uuid === todo.uuid)
-      if (index < 0) this.todos.push({ ...todo, uuid: `demo-${Date.now()}` })
-      else this.$set(this.todos, index, todo)
-      this.query.pageNum = 1
-      this.$message.success('已保存当前页面数据')
-    },
-    changeStatus(todo, completed) {
-      todo.status = completed ? 1 : 0
-      this.query.pageNum = 1
-    },
-    async removeTodo(todo) {
+    async load(page = 1) {
+      const id = ++this.sequence
+      this.loading = true
       try {
-        await this.$confirm(`确定删除待办「${todo.title}」？`, '删除待办', {
-          type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消'
-        })
-      } catch (error) {
-        return
+        const data = await pageTodos({ ...this.filters, pageNum: page, pageSize: this.pageSize })
+        if (id !== this.sequence) return
+        if (page > 1 && !data.list.length) return this.load(Math.max(1, data.pages))
+        this.list = data.list
+        this.total = data.total
+        this.pageNum = page
+      } catch (e) { this.$message.error(e.message) }
+      finally { if (id === this.sequence) this.loading = false }
+    },
+    async runAction(row, action) {
+      if (action.confirm) {
+        try { await this.$confirm('确定' + action.label + '「' + row.title + '」？', '提示') }
+        catch { return }
       }
-      this.todos = this.todos.filter(item => item.uuid !== todo.uuid)
-      this.query.pageNum = 1
-      this.$message.success('待办已从当前页面删除')
+      this.busy = true
+      try { await action.request(row.uuid); this.$message.success('操作成功') }
+      catch (e) { this.$message.error(e.response?.data?.msg || e.message) }
+      finally { this.busy = false; this.refresh() }
     }
   }
 }
 </script>
-
 <style scoped>
-.page-heading {
+.heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
 }
 
-.page-heading h2 {
-  margin: 0 0 8px;
-  color: #303133;
+h2 {
+  margin: 0 auto 0 0;
 }
 
-.page-heading p {
-  margin: 0;
-  color: #909399;
-  font-size: 14px;
-}
-
-.search-form {
-  margin-bottom: 4px;
-}
-
-.view-toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination {
+.el-form,
+.el-pagination {
   margin-top: 20px;
+}
+
+.el-select {
+  width: 130px;
+}
+
+.el-pagination {
   text-align: right;
-  overflow-x: auto;
+  overflow: auto;
 }
 
-.delete-button {
-  color: #f56c6c;
-}
-
-.todo-calendar ::v-deep .el-calendar-day {
-  min-height: 110px;
-  height: auto;
-}
-
-.calendar-day-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.calendar-day-heading .el-button {
-  padding: 0;
-}
-
-.calendar-todo {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 4px;
-  border: 0;
-  background: #ecf5ff;
-  color: #409eff;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.is-done {
+.note,
+.done {
   color: #909399;
+}
+
+.note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.done {
   text-decoration: line-through;
 }
 
-@media (max-width: 640px) {
-  .page-heading {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .todo-calendar {
-    overflow-x: auto;
-  }
-
-  .todo-calendar ::v-deep .el-calendar-table {
-    min-width: 630px;
-  }
+.danger {
+  color: #f56c6c;
 }
 </style>
