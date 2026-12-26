@@ -30,3 +30,24 @@ export const restoreTodo = uuid =>
 
 export const deleteTodo = uuid =>
   request.delete('/business/life/todo/delete', { params: { uuid }, silentError: true }).then(getResultData)
+
+export const repeatDetail = uuid =>
+  request.get('/business/life/todo/repeat/detail', { params: { uuid }, silentError: true }).then(getResultData)
+
+export const updateRepeat = data =>
+  request.put('/business/life/todo/repeat/update', data, { silentError: true }).then(getResultData)
+
+export const cancelReminder = uuid =>
+  request.put('/business/life/todo/cancel-reminder', { uuid }, { silentError: true }).then(getResultData)
+
+export const cancelRepeat = uuid =>
+  request.put('/business/life/todo/repeat/cancel', { uuid }, { silentError: true }).then(getResultData)
+
+export const restoreRepeat = uuid =>
+  request.put('/business/life/todo/repeat/restore', { uuid }, { silentError: true }).then(getResultData)
+
+export const deleteRepeat = uuid =>
+  request.delete('/business/life/todo/repeat/delete', { params: { uuid }, silentError: true }).then(getResultData)
+
+export const cancelRepeatReminder = uuid =>
+  request.put('/business/life/todo/repeat/cancel-reminder', { uuid }, { silentError: true }).then(getResultData)
