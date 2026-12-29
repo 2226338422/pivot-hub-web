@@ -1,265 +1,431 @@
 <template>
   <section class="weather-page">
-    <el-card shadow="never">
-      <div class="page-heading">
-        <div>
-          <h2>天气订阅</h2>
-          <p>管理城市天气订阅和恶劣天气提醒。</p>
-        </div>
-        <el-button type="primary" icon="el-icon-plus" @click="openCreate">新增订阅</el-button>
+    <header>
+      <div>
+        <h2>天气助手</h2>
+        <p>首个城市为默认城市。</p>
       </div>
-      <p class="data-tip">当前展示示例数据</p>
-      <el-table :data="cities" border row-key="code" empty-text="暂无城市订阅" class="city-table">
-        <el-table-column prop="name" label="城市" min-width="100" />
-        <el-table-column prop="weather" label="天气" width="90" />
-        <el-table-column label="气温" width="100">
-          <template slot-scope="scope">{{ scope.row.temperature }}°C</template>
-        </el-table-column>
-        <el-table-column prop="wind" label="风向风力" min-width="120" />
-        <el-table-column label="湿度" width="90">
-          <template slot-scope="scope">{{ scope.row.humidity }}%</template>
-        </el-table-column>
-        <el-table-column label="更新时间" min-width="180">
-          <template slot-scope="scope">{{ formatTime(scope.row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="恶劣天气提醒" width="140" align="center">
-          <template slot-scope="scope">
-            <el-switch
-              v-model="scope.row.reminderEnabled"
-              :aria-label="scope.row.name + '恶劣天气提醒'"
-              @change="changeReminder(scope.row)"
-            />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
-          <template slot-scope="scope">
-            <el-button type="text" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button type="text" class="delete-button" @click="removeCity(scope.row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <h3 class="section-heading">天气提醒记录</h3>
-      <el-form :inline="true" :model="query" class="search-form" @submit.native.prevent="search">
-        <el-form-item label="城市">
-          <el-select v-model="query.cityCode" clearable placeholder="全部城市">
-            <el-option v-for="city in cityOptions" :key="city.code" :label="city.name" :value="city.code" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="提醒类型">
-          <el-select v-model="query.type" clearable placeholder="全部类型">
-            <el-option label="低温提醒" value="cold" />
-            <el-option label="大风提醒" value="wind" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" icon="el-icon-search" @click="search">查询</el-button>
-          <el-button @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
-      <el-table :data="visibleAlerts" border row-key="id" empty-text="暂无天气提醒记录">
-        <el-table-column prop="cityName" label="城市" width="110" />
-        <el-table-column label="提醒类型" width="120">
-          <template slot-scope="scope">{{ scope.row.type === 'cold' ? '低温提醒' : '大风提醒' }}</template>
-        </el-table-column>
-        <el-table-column prop="content" label="提醒内容" min-width="260" show-overflow-tooltip />
-        <el-table-column label="提醒时间" width="180">
-          <template slot-scope="scope">{{ formatTime(scope.row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template slot-scope="scope"><el-tag type="success" size="small">{{ scope.row.status }}</el-tag></template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+      <div class="actions">
+        <menu-link menu-code="message_subscription" title="消息订阅" icon="el-icon-bell" />
+        <el-button
+          type="primary"
+          icon="el-icon-plus"
+          :disabled="loading || saving || !!loadError"
+          :loading="opening"
+          @click="openDialog"
+        >
+          添加城市
+        </el-button>
+      </div>
+    </header>
+    <div v-loading="loading" class="weather-list">
+      <div v-if="loadError">
+        <el-alert :title="loadError" type="error" :closable="false" show-icon />
+        <el-button type="text" @click="load">重新加载</el-button>
+      </div>
+      <el-empty v-else-if="!loading && !cities.length" description="添加城市，查看实时天气和预报" />
+      <div v-else class="cards">
+        <article v-for="(city, index) in cities" :key="city.uuid">
+          <div class="sky" :class="sky(city.live)">
+            <div class="location">
+              <h3>{{ city.cityName }}</h3>
+              <span v-if="index === 0" class="badge">默认</span>
+              <el-button
+                type="text"
+                icon="el-icon-delete"
+                :aria-label="'删除' + city.cityName"
+                :disabled="loading || saving || opening"
+                @click="removeCity(city)"
+              >
+                删除
+              </el-button>
+            </div>
+            <div v-if="city.live" class="current">
+              <strong>{{ measurement(city.live.temperature, '°') }}</strong>
+              <div>
+                <b>{{ city.live.weather || '—' }}</b>
+                <p>
+                  {{ wind(city.live.winddirection, city.live.windpower) }} · 湿度 {{ measurement(city.live.humidity, '%') }}
+                </p>
+              </div>
+              <div class="illustration" aria-hidden="true"><i></i></div>
+            </div>
+            <div v-else class="current">暂无实况</div>
+            <small>
+              {{ city.province }}
+              <template v-if="city.live && city.live.reporttime">
+                · {{ city.live.reporttime }} 发布
+              </template>
+            </small>
+          </div>
+          <div class="forecast">
+            <div v-for="day in city.casts" :key="day.date" class="day">
+              <time :datetime="day.date">{{ day.date.slice(5).replace('-', '/') }}</time>
+              <span>{{ conditions(day) }}</span>
+              <small>{{ wind(day.daywind, day.daypower) }}</small>
+              <b>{{ measurement(day.nighttemp, '°') }} / {{ measurement(day.daytemp, '°') }}</b>
+            </div>
+            <p v-if="!city.casts || !city.casts.length">暂无预报</p>
+          </div>
+        </article>
+      </div>
+    </div>
     <weather-city-form-dialog
       :visible.sync="formVisible"
-      :city="editingCity"
+      :saving="saving"
       :city-options="cityOptions"
-      :subscribed-codes="subscribedCodes"
-      @saved="saved"
+      @add="addCity"
     />
   </section>
 </template>
 
 <script>
+import {
+  getWeatherDistricts,
+  getWeatherList,
+  addWeatherCity,
+  deleteWeatherCity
+} from '@/api/business/life/weather'
 import WeatherCityFormDialog from './components/WeatherCityFormDialog.vue'
+import MenuLink from '@/components/MenuLink.vue'
+
+function errorMessage(error) {
+  return error.response?.data?.msg || error.message || '请求失败，请稍后重试'
+}
 
 export default {
   name: 'WeatherView',
-  components: { WeatherCityFormDialog },
+
+  components: {
+    MenuLink,
+    WeatherCityFormDialog
+  },
+
   data() {
-    const cityOptions = [
-      { code: '330100', name: '杭州', weather: '多云', temperature: 12, wind: '东北风 3 级', humidity: 65 },
-      { code: '310100', name: '上海', weather: '阴', temperature: 10, wind: '北风 6 级', humidity: 72 },
-      { code: '110100', name: '北京', weather: '晴', temperature: -2, wind: '北风 3 级', humidity: 28 },
-      { code: '440300', name: '深圳', weather: '晴', temperature: 21, wind: '东北风 3 级', humidity: 58 },
-      { code: '510100', name: '成都', weather: '阴', temperature: 9, wind: '北风 1 级', humidity: 80 },
-      { code: '320100', name: '南京', weather: '多云', temperature: 8, wind: '东北风 3 级', humidity: 62 }
-    ]
-    const updatedAt = Date.now()
     return {
-      cityOptions,
-      cities: cityOptions.slice(0, 3).map(city => ({
-        ...city,
-        reminderEnabled: city.code !== '330100',
-        updatedAt
-      })),
-      alerts: [
-        {
-          id: 'demo-beijing-cold',
-          cityCode: '110100',
-          cityName: '北京',
-          type: 'cold',
-          content: '当前气温 -2°C，天气寒冷，外出注意保暖。',
-          createdAt: updatedAt - 30 * 60 * 1000,
-          status: '已推送'
-        },
-        {
-          id: 'demo-shanghai-wind',
-          cityCode: '310100',
-          cityName: '上海',
-          type: 'wind',
-          content: '当前北风 6 级，请收好阳台物品，留意出行安全。',
-          createdAt: updatedAt - 90 * 60 * 1000,
-          status: '已推送'
-        }
-      ],
-      query: { cityCode: '', type: '' },
-      filters: { cityCode: '', type: '' },
-      formVisible: false,
-      editingCity: null
+      cities: [],
+      cityOptions: [],
+      loading: false,
+      opening: false,
+      saving: false,
+      loadError: '',
+      formVisible: false
     }
   },
-  computed: {
-    subscribedCodes() {
-      return this.cities.map(city => city.code)
-    },
-    visibleAlerts() {
-      return this.alerts.filter(alert => (
-        (!this.filters.cityCode || alert.cityCode === this.filters.cityCode) &&
-        (!this.filters.type || alert.type === this.filters.type)
-      ))
-    }
+
+  mounted() {
+    this.load()
   },
+
   methods: {
-    openCreate() {
-      this.editingCity = null
-      this.formVisible = true
-    },
-    openEdit(city) {
-      this.editingCity = city
-      this.formVisible = true
-    },
-    saved(form) {
-      if (this.editingCity) {
-        const index = this.cities.findIndex(city => city.code === this.editingCity.code)
-        if (index < 0) return
-        this.$set(this.cities, index, {
-          ...this.cities[index],
-          reminderEnabled: form.reminderEnabled
-        })
-        this.$message.success('天气订阅已更新')
-        return
+    async load() {
+      this.loading = true
+      this.loadError = ''
+      try {
+        this.cities = await getWeatherList()
+      } catch (error) {
+        this.loadError = errorMessage(error)
+      } finally {
+        this.loading = false
       }
-      const option = this.cityOptions.find(city => city.code === form.code)
-      if (!option || this.subscribedCodes.includes(form.code)) {
-        this.$message.warning('该城市已订阅，请选择其他城市')
-        return
-      }
-      this.cities.push({
-        ...option,
-        reminderEnabled: form.reminderEnabled,
-        updatedAt: Date.now()
-      })
-      this.$message.success('天气订阅已新增')
     },
+
+    async openDialog() {
+      this.opening = true
+      try {
+        if (!this.cityOptions.length) this.cityOptions = await getWeatherDistricts()
+        this.formVisible = true
+      } catch (error) {
+        this.$message.error(errorMessage(error))
+      } finally {
+        this.opening = false
+      }
+    },
+
+    async addCity(adcode) {
+      if (!adcode || this.saving) return
+      this.saving = true
+      try {
+        await addWeatherCity(adcode)
+        this.formVisible = false
+        this.$message.success('城市已添加')
+        await this.load()
+      } catch (error) {
+        this.$message.error(errorMessage(error))
+      } finally {
+        this.saving = false
+      }
+    },
+
     async removeCity(city) {
       try {
-        await this.$confirm(`确定删除「${city.name}」天气订阅吗？`, '删除天气订阅', {
-          type: 'warning',
-          confirmButtonText: '删除',
-          cancelButtonText: '取消'
+        await this.$confirm(`确定从天气助手中移除「${city.cityName}」吗？`, '删除城市', {
+          confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
         })
-      } catch (error) {
+      } catch {
         return
       }
-      this.cities = this.cities.filter(item => item.code !== city.code)
-      this.$message.success('天气订阅已删除')
+      this.saving = true
+      try {
+        await deleteWeatherCity(city.uuid)
+        this.cities = this.cities.filter(item => item.uuid !== city.uuid)
+        this.$message.success('城市已删除')
+      } catch (error) {
+        this.$message.error(errorMessage(error))
+      } finally {
+        this.saving = false
+      }
     },
-    changeReminder(city) {
-      this.$message.success(`${city.name}天气提醒已${city.reminderEnabled ? '开启' : '关闭'}`)
+
+    sky(live) {
+      const weather = live?.weather || ''
+      if (/雪/.test(weather)) return 'snow'
+      if (/雨/.test(weather)) return 'rain'
+      if (/晴/.test(weather)) return 'sunny'
+      return /多云/.test(weather) ? 'partly' : 'cloudy'
     },
-    search() {
-      this.filters = { ...this.query }
+
+    measurement(value, unit) {
+      return value == null || value === '' ? '—' : value + unit
     },
-    resetQuery() {
-      this.query = { cityCode: '', type: '' }
-      this.search()
+
+    wind(direction, power) {
+      const name = direction && !direction.includes('风') ? direction + '风' : direction
+      return [name, power == null || power === '' ? '' : power + '级'].filter(Boolean).join(' ') || '—'
     },
-    formatTime(value) {
-      if (!value) return '—'
-      return new Date(value).toLocaleString('zh-CN', {
-        timeZone: 'Asia/Shanghai',
-        hour12: false
-      })
+
+    conditions(day) {
+      return [...new Set([day.dayweather, day.nightweather].filter(Boolean))].join('转') || '—'
     }
   }
 }
 </script>
 
 <style scoped>
-.page-heading {
+.weather-page {
+  padding: 24px;
+  color: #22354c;
+}
+
+header,
+.location,
+.current,
+.actions {
   display: flex;
   align-items: center;
+}
+
+header {
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 24px;
 }
 
-.page-heading h2 {
-  margin: 0 0 8px;
-  color: #303133;
-}
-
-.page-heading p {
+h2,
+h3,
+p {
   margin: 0;
-  color: #909399;
+}
+
+p {
+  color: #596f86;
   font-size: 14px;
+  margin-top: 6px;
 }
 
-.data-tip {
-  margin: 0 0 16px;
-  color: #909399;
+.weather-list {
+  min-height: 180px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 365px), 1fr));
+  gap: 20px;
+}
+
+article {
+  border-radius: 18px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 4px 18px #2449700e;
+  border: 1px solid #e4edf6;
+}
+
+.sky {
+  background: linear-gradient(125deg, #edf6ff, #c7ddf3);
+  padding: 14px 22px 18px;
+}
+
+.sunny,
+.partly {
+  background: linear-gradient(125deg, #ecfaff, #b5e2ff);
+}
+
+.rain {
+  background: linear-gradient(125deg, #e8f1fc, #adc7e2);
+}
+
+.location {
+  gap: 10px;
+}
+
+.location button {
+  margin-left: auto;
+  color: #435c74;
+}
+
+.location button:hover {
+  color: #bb3434;
+}
+
+.badge {
+  font-size: 12px;
+  color: #2065ac;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: #ffffffbc;
+}
+
+.current {
+  gap: 14px;
+  min-height: 88px;
+}
+
+strong {
+  font-size: 50px;
+  font-weight: 500;
+  letter-spacing: -2px;
+}
+
+small,
+.current p {
+  font-size: 12px;
+  color: #486078;
+}
+
+.illustration {
+  position: relative;
+  margin-left: auto;
+  width: 76px;
+  height: 78px;
+  flex: none;
+}
+
+.sunny .illustration::before,
+.partly .illustration::before {
+  content: '';
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(#fff09a, #ffb239);
+  box-shadow: 0 0 0 8px #fff6bb55, 0 0 24px #fff9ce;
+}
+
+.sunny i {
+  display: none;
+}
+
+.illustration i {
+  position: absolute;
+  top: 35px;
+  width: 70px;
+  height: 24px;
+  border-radius: 24px;
+  background: linear-gradient(white, #eef7ff);
+  filter: drop-shadow(0 4px 5px #436b9222);
+}
+
+.illustration i::before,
+.illustration i::after {
+  content: '';
+  position: absolute;
+  height: 36px;
+  width: 36px;
+  border-radius: 50%;
+  background: white;
+  left: 9px;
+  top: -19px;
+}
+
+.illustration i::after {
+  left: 35px;
+  top: -10px;
+  width: 26px;
+  height: 26px;
+}
+
+.rain .illustration::after,
+.snow .illustration::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 12px;
+  width: 4px;
+  height: 11px;
+  border-radius: 4px;
+  background: #498ed8;
+  box-shadow: 16px 2px #498ed8, 32px 0 #498ed8;
+  transform: skew(-20deg);
+}
+
+.snow .illustration::after {
+  background: white;
+  width: 6px;
+  height: 6px;
+  box-shadow: 16px 2px white, 32px 0 white;
+}
+
+.forecast {
+  padding: 12px 20px;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 12px;
+  align-items: center;
   font-size: 13px;
+  padding: 11px 0;
 }
 
-.city-table {
-  width: 100%;
+.day + .day {
+  border-top: 1px solid #eef3f8;
 }
 
-.section-heading {
-  margin: 28px 0 18px;
-  color: #303133;
-  font-size: 16px;
+.day b {
+  min-width: 75px;
+  text-align: right;
   font-weight: 500;
 }
 
-.search-form {
-  margin-bottom: 4px;
-}
-
-.search-form .el-select {
-  width: 180px;
-}
-
-.delete-button {
-  color: #f56c6c;
+time {
+  color: #637589;
 }
 
 @media (max-width: 640px) {
-  .page-heading {
-    align-items: flex-start;
-    flex-direction: column;
+  .weather-page {
+    padding: 12px;
+  }
+
+  .sky,
+  .forecast {
+    padding-inline: 14px;
+  }
+
+  .day {
+    gap: 7px;
+  }
+
+  .current {
+    gap: 8px;
+  }
+
+  strong {
+    font-size: 40px;
   }
 }
 </style>
