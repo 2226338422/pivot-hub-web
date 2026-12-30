@@ -24,18 +24,16 @@
           inactive-value="false"
           :disabled="saving"
         />
-        <template v-else-if="setting.configType === configTypes.INTEGER">
-          <el-input-number
-            :id="'setting-' + setting.uuid"
-            v-model="setting.draft"
-            :min="integerMin(setting)"
-            :max="maxInteger"
-            :precision="0"
-            size="small"
-            :disabled="saving"
-          />
-          <span v-if="setting.configKey === typhoonIntervalKey" class="setting-unit">天</span>
-        </template>
+        <el-input-number
+          v-else-if="setting.configType === configTypes.INTEGER"
+          :id="'setting-' + setting.uuid"
+          v-model="setting.draft"
+          :min="minInteger"
+          :max="maxInteger"
+          :precision="0"
+          size="small"
+          :disabled="saving"
+        />
         <el-date-picker
           v-else-if="setting.configType === configTypes.DATETIME"
           :id="'setting-' + setting.uuid"
@@ -43,10 +41,16 @@
           type="datetime"
           format="yyyy-MM-dd HH:mm:ss"
           value-format="yyyy-MM-dd HH:mm:ss"
-          placeholder="北京时间，留空使用任务实际执行时间"
+          placeholder="请选择日期时间"
           size="small"
           :disabled="saving"
           clearable
+        />
+        <TagsInput
+          v-else-if="setting.configType === configTypes.CUSTOM_MULTI_SELECT"
+          :id="'setting-' + setting.uuid"
+          v-model="setting.draft"
+          :disabled="saving"
         />
         <template v-else-if="editable(setting)">
           <el-input
@@ -75,8 +79,8 @@
 
 <script>
 import { getSystemSettings, saveSystemSettings } from '@/api/system/settings'
+import TagsInput, { parseTags } from '@/components/TagsInput.vue'
 
-const TYPHOON_INTERVAL_KEY = 'typhoon.forecast.interval_days'
 const MIN_INTEGER = -2147483648
 const MAX_INTEGER = 2147483647
 const DECIMAL_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
@@ -87,16 +91,18 @@ const CONFIG_TYPES = Object.freeze({
   DECIMAL: 4,
   SINGLE_SELECT: 5,
   MULTI_SELECT: 6,
-  DATETIME: 7
+  DATETIME: 7,
+  CUSTOM_MULTI_SELECT: 8
 })
 
 export default {
   name: 'SystemSettingsView',
+  components: { TagsInput },
   data() {
     return {
       settings: [],
       configTypes: CONFIG_TYPES,
-      typhoonIntervalKey: TYPHOON_INTERVAL_KEY,
+      minInteger: MIN_INTEGER,
       maxInteger: MAX_INTEGER,
       loading: false,
       loaded: false,
@@ -123,18 +129,17 @@ export default {
     editable(setting) {
       return [
         CONFIG_TYPES.TEXT, CONFIG_TYPES.SWITCH,
-        CONFIG_TYPES.INTEGER, CONFIG_TYPES.DECIMAL, CONFIG_TYPES.DATETIME
+        CONFIG_TYPES.INTEGER, CONFIG_TYPES.DECIMAL, CONFIG_TYPES.DATETIME,
+        CONFIG_TYPES.CUSTOM_MULTI_SELECT
       ].includes(setting.configType)
-    },
-    integerMin(setting) {
-      return setting.configKey === TYPHOON_INTERVAL_KEY ? 1 : MIN_INTEGER
     },
     initialDraft(setting) {
       const value = setting.configValue ?? ''
+      if (setting.configType === CONFIG_TYPES.CUSTOM_MULTI_SELECT) return parseTags(value).join(',')
       if (setting.configType === CONFIG_TYPES.SWITCH) return value === 'true' ? 'true' : 'false'
       if (setting.configType === CONFIG_TYPES.INTEGER) {
         const integer = Number(value)
-        return /^[+-]?\d+$/.test(value.trim()) && integer >= this.integerMin(setting) && integer <= MAX_INTEGER
+        return /^[+-]?\d+$/.test(value.trim()) && integer >= MIN_INTEGER && integer <= MAX_INTEGER
           ? integer
           : undefined
       }
@@ -142,12 +147,6 @@ export default {
       return value
     },
     validationError(setting) {
-      if (setting.configKey === TYPHOON_INTERVAL_KEY) {
-        const value = String(setting.draft).trim()
-        return /^[+]?[0-9]+$/.test(value) && Number(value) > 0 && Number(value) <= MAX_INTEGER
-          ? ''
-          : '请输入有效的正整数'
-      }
       if (setting.configType === CONFIG_TYPES.INTEGER && !Number.isInteger(setting.draft)) {
         return '请输入整数'
       }
@@ -190,7 +189,7 @@ export default {
         const changes = this.changedSettings
         await saveSystemSettings(changes.map(setting => ({
           key: setting.configKey,
-          value: setting.configType === CONFIG_TYPES.DATETIME ? (setting.draft || '') : String(setting.draft)
+          value: String(setting.draft ?? '')
         })))
         changes.forEach(setting => { setting.initialDraft = setting.draft })
         if (this.active) this.$message.success('系统设置已保存')
@@ -207,7 +206,6 @@ export default {
 <style scoped>
 .settings-card { max-width: 720px; min-height: 100px; }
 .settings-title { margin: 0 0 20px; color: #303133; font-size: 16px; font-weight: 600; }
-.setting-unit { margin-left: 8px; }
 .setting-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .retry-button { margin-top: 12px; }
 </style>
